@@ -1,0 +1,290 @@
+ <!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PICK YOU'RE PLAYING 12</title>
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #141e30, #243b55);
+    color: white;
+    text-align: center;
+}
+.main-container {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 30px;
+    margin-top: 20px;
+}
+.table-box {
+    background: white;
+    color: black;
+    padding: 10px;
+    border-radius: 10px;
+}
+table { border-collapse: collapse; }
+td {
+    border: 2px solid black;
+    padding: 6px;
+    width: 220px;
+    height: 35px;
+    text-align: center;
+    cursor: grab;
+}
+canvas {
+    border-radius: 50%;
+    border: 8px solid white;
+    background: white;
+}
+.arrow {
+    width: 0;
+    height: 0;
+    border-left: 15px solid transparent;
+    border-right: 15px solid transparent;
+    border-bottom: 30px solid red;
+    position: absolute;
+    top: -10px;
+    left: 185px;
+}
+input {
+    padding: 8px;
+    margin: 8px;
+    border-radius: 6px;
+    border: none;
+}
+button {
+    padding: 10px 20px;
+    background: gold;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+}
+button:hover { background: orange; }
+#wheelScreen { display: none; }
+#suggestions {
+    position: absolute;
+    background: white;
+    color: black;
+    width: 250px;
+    margin-left: 100px;
+    border-radius: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+}
+#suggestions div {
+    padding: 5px;
+    cursor: pointer;
+}
+#suggestions div:hover { background: lightgray; }
+.dragging { opacity: 0.5; }
+footer {
+    margin-top: 20px;
+    padding: 10px;
+    color: white;
+    font-size: 14px;
+}
+</style>
+</head>
+<body>
+
+<div id="playerScreen">
+    <h1>PICK YOU'RE PLAYING 12</h1>
+    <input type="text" id="player1" placeholder="Player 1">
+    <input type="text" id="player2" placeholder="Player 2">
+    <br>
+    <button onclick="startGame()">START GAME</button>
+</div>
+
+<div id="wheelScreen">
+<h2 id="turnDisplay"></h2>
+<div class="main-container">
+
+<div class="table-box">
+    <h3 id="p1Title"></h3>
+    <table id="table1"></table>
+</div>
+
+<div style="position:relative;">
+    <div class="arrow"></div>
+    <canvas id="wheel" width="400" height="400"></canvas>
+    <br>
+    <button onclick="spinWheel()">SPIN</button>
+    <h3 id="teamResult"></h3>
+    <input type="text" id="playerPick" placeholder="Enter Player Name" style="display:none;">
+    <div id="suggestions"></div>
+    <button id="submitBtn" onclick="submitPick()" style="display:none;">SUBMIT</button>
+</div>
+
+<div class="table-box">
+    <h3 id="p2Title"></h3>
+    <table id="table2"></table>
+</div>
+
+</div>
+</div>
+
+<footer>
+    Developed by vickyseven
+</footer>
+
+<script>
+let player1Name="", player2Name="";
+let currentPlayer=1;
+let round1=0, round2=0;
+let selectedTeam="";
+let spinning=false;
+let selectedPlayers=[];
+
+/* ================= FULL 10 TEAM DATABASE ================= */
+const playersData = {
+CSK: { "Batsman":["Ruturaj Gaikwad","Dewald Brevis","Ayush Mhatre","Sarfaraz Khan"], "Wicketkeeper":["MS Dhoni","Sanju Samson","Kartik Sharma","Urvil Patel"], "All-Rounder":["Anshul Kamboj","Jamie Overton","Ramakrishna Ghosh","Prashant Veer","Matthew William Short","Aman Khan","Zak Foulkes","Shivam Dube"], "Bowler":["Khaleel Ahmed","Noor Ahmad","Mukesh Choudhary","Nathan Ellis","Shreyas Gopal","Gurjapneet Singh","Akeal Hosein","Matt Henry"] },
+DC: { "Batsman":["Karun Nair","David Miller","Pathum Nissanka","Sahil Parakh","Prithvi Shaw"], "Wicketkeeper":["KL Rahul","Ben Duckett","Abishek Porel","Tristan Stubbs"], "All-Rounder":["Axar Patel","Sameer Rizvi","Ashutosh Sharma","Vipraj Nigam","Ajay Mandal","Tripurana Vijay","Madhav Tiwari","Auqib Dar","Nitish Rana"], "Bowler":["Mitchell Starc","T. Natarajan","Mukesh Kumar","Dushmantha Chameera","Lungisani Ngidi","Kyle Jamieson","Kuldeep Yadav"] },
+MI: { "Batsman":["Rohit Sharma","Surya Kumar Yadav","Sherfane Rutherford","Danish Malewar","N. Tilak Varma"], "Wicketkeeper":["Robin Minz","Ryan Rickelton","Quinton de Kock"], "All-Rounder":["Hardik Pandya","Naman Dhir","Mitchell Santner","Raj Angad Bawa","Atharva Ankolekar","Mayank Rawat","Corbin Bosch","Will Jacks","Shardul Thakur"], "Bowler":["Trent Boult","Mayank Markande","Deepak Chahar","Ashwani Kumar","Raghu Sharma","Mohammad Izhar Allah","Ghazanfar","Jasprit Bumrah"] },
+RCB: { "Batsman":["Rajat Patidar","Devdutt Padikkal","Virat Kohli"], "Wicketkeeper":["Phil Salt","Jitesh Sharma","Jordan Cox"], "All-Rounder":["Krunal Pandya","Swapnil Singh","Tim David","Romario Shepherd","Jacob Bethell","Venkatesh Iyer","Satvik Deswal","Mangesh Yadav","Vicky Ostwal","Vihaan Malhotra","Kanishk Chouhan"], "Bowler":["Josh Hazlewood","Rasikh Dar","Suyash Sharma","Bhuvneshwar Kumar","Nuwan Thushara","Abhinandan Singh","Jacob Duffy","Yash Dayal"] },
+SRH: { "Batsman":["Aniket Verma","Smaran Ravichandran","Travis Head"], "Wicketkeeper":["Ishan Kishan","Salil Arora","Heinrich Klaasen"], "All-Rounder":["Harshal Patel","Kamindu Mendis","Harsh Dubey","Brydon Carse","Shivang Kumar","Krains Fuletra","Liam Livingstone","Jack Edwards","Abhishek Sharma","Nitish Kumar Reddy"], "Bowler":["Pat Cummins","Zeeshan Ansari","Jaydev Unadkat","Eshan Malinga","Sakib Hussain","Onkar Tarmale","Amit Kumar","Praful Hinge","Shivam Mavi"] },
+KKR: { "Batsman":["Ajinkya Rahane","Rinku Singh","Angkrish Raghuvanshi","Manish Pandey","Cameron Green","Rahul Tripathi","Rovman Powell"], "Wicketkeeper":["Finn Allen","Tejasvi Singh","Tim Seifert"], "All-Rounder":["Anukul Roy","Sarthak Ranjan","Daksh Kamra","Rachin Ravindra","Ramandeep Singh"], "Bowler":["Vaibhav Arora","Matheesha Pathirana","Kartik Tyagi","Prashant Solanki","Akash Deep","Harshit Rana","Umran Malik","Sunil Narine","Varun Chakaravarthy"] },
+LSG: { "Batsman":["Aiden Markram","Himmat Singh","Matthew Breetzke","Akshat Raghuwanshi"], "Wicketkeeper":["Rishabh Pant","Mukul Choudhary","Josh Inglis","Nicholas Pooran"], "All-Rounder":["Mitchell Marsh","Abdul Samad","Shahbaz Ahamad","Arshin Kulkarni","Wanindu Hasaranga","Ayush Badoni"], "Bowler":["Mohammad Shami","Avesh Khan","M. Siddharth","Digvesh Singh","Akash Singh","Prince Yadav","Arjun Tendulkar","Anrich Nortje","Naman Tiwari","Mayank Yadav","Mohsin Khan"] },
+GT: { "Batsman":["Shubman Gill","Glenn Phillips"], "Wicketkeeper":["Jos Buttler","Kumar Kushagra","Anuj Rawat","Tom Banton"], "All-Rounder":["Nishant Sindhu","Washington Sundar","Mohd. Arshad Khan","Sai Kishore","Jayant Yadav","Jason Holder","Sai Sudharsan","Shahrukh Khan"], "Bowler":["Kagiso Rabada","Mohammed Siraj","Prasidh Krishna","Manav Suthar","Gurnoor Singh Brar","Ishant Sharma","Ashok Sharma","Prithvi Raj Yarra","Luke Wood","Rahul Tewatia","Rashidh Khan"] },
+PBKS: { "Batsman":["Shreyas Iyer","Nehal Wadhera","Harnoor Pannu","Pyla Avinash","Shashank Singh","Mitch Owen"], "Wicketkeeper":["Vishnu Vinod","Prabhsimran Singh"], "All-Rounder":["Marcus Stoinis","Harpreet Brar","Marco Jansen","Azmatullah Omarzai","Priyansh Arya","Musheer Khan","Suryansh Shedge","Cooper Connolly","Ben Dwarshuis"], "Bowler":["Arshdeep Singh","Yuzvendra Chahal","Vyshak Vijaykumar","Yash Thakur","Xavier Bartlett","Pravin Dubey","Vishal Nishad","Lockie Ferguson"] },
+RR: { "Batsman":["Riyan Parag","Shubham Dubey","Vaibhav Suryavanshi","Lhuan-dre Pretorius","Aman Rao Perala","Shimron Hetmyer","Yashasvi Jaiswal"], "Wicketkeeper":["Donovan Ferreira","Ravi Singh","Dhruv Jurel"], "All-Rounder":["Yudhvir Singh Charak","Ravindra Jadeja","Sam Curran"], "Bowler":["Jofra Archer","Tushar Deshpande","Kwena Maphaka","Ravi Bishnoi","Sushant Mishra","Yash Raj Punja","Vignesh Puthur","Brijesh Sharma","Adam Milne","Kuldeep Sen","Sandeep Sharma","Nandre Burger"] }
+};
+
+/* ================= GAME LOGIC ================= */
+function startGame(){
+    player1Name=document.getElementById("player1").value.trim();
+    player2Name=document.getElementById("player2").value.trim();
+    if(player1Name===""||player2Name===""){alert("Enter both names!");return;}
+    document.getElementById("playerScreen").style.display="none";
+    document.getElementById("wheelScreen").style.display="block";
+    p1Title.innerText=player1Name;
+    p2Title.innerText=player2Name;
+    for(let i=0;i<12;i++){
+        table1.innerHTML+="<tr draggable='true'><td></td></tr>";
+        table2.innerHTML+="<tr draggable='true'><td></td></tr>";
+    }
+    enableDrag(table1);
+    enableDrag(table2);
+    updateTurn();
+}
+
+function updateTurn(){turnDisplay.innerText=(currentPlayer===1?player1Name:player2Name)+"'s Turn";}
+
+/* ================= WHEEL ================= */
+const canvas=document.getElementById("wheel");
+const ctx=canvas.getContext("2d");
+const teams=Object.keys(playersData);
+const colors=["#FFFF00","#87CEEB","#0000FF","#FF0000","#FFA500","#800080","#FF69B4","#555555","#7F00FF","#C4A484"];
+const arcSize=(2*Math.PI)/teams.length;
+let rotation=0;
+
+function drawWheel(){
+    for(let i=0;i<teams.length;i++){
+        ctx.beginPath();
+        ctx.moveTo(200,200);
+        ctx.arc(200,200,200,arcSize*i,arcSize*(i+1));
+        ctx.fillStyle=colors[i];
+        ctx.fill();
+        ctx.save();
+        ctx.translate(200,200);
+        ctx.rotate(arcSize*i+arcSize/2);
+        ctx.fillStyle="white";
+        ctx.font="bold 14px Arial";
+        ctx.fillText(teams[i],120,5);
+        ctx.restore();
+    }
+}
+drawWheel();
+
+function spinWheel(){
+    if(spinning) return;
+    spinning=true;
+    const spinAngle=Math.random()*360+720;
+    let start=null;
+    const duration=3000;
+    function animate(t){
+        if(!start) start=t;
+        const progress=t-start;
+        rotation=(spinAngle*progress)/duration;
+        ctx.clearRect(0,0,400,400);
+        ctx.save();
+        ctx.translate(200,200);
+        ctx.rotate(rotation*Math.PI/180);
+        ctx.translate(-200,-200);
+        drawWheel();
+        ctx.restore();
+        if(progress<duration){requestAnimationFrame(animate);}
+        else{spinning=false; showResult();}
+    }
+    requestAnimationFrame(animate);
+}
+
+function showResult(){
+    const degrees=rotation%360;
+    const index=Math.floor((teams.length-(degrees/360)*teams.length)%teams.length);
+    selectedTeam=teams[index];
+    teamResult.innerText="Team: "+selectedTeam;
+    playerPick.style.display="inline";
+    submitBtn.style.display="inline";
+}
+
+/* ================= AUTOSUGGEST ================= */
+playerPick.addEventListener("input",function(){
+    suggestions.innerHTML="";
+    const input=this.value.toLowerCase();
+    if(!playersData[selectedTeam]) return;
+    for(let cat in playersData[selectedTeam]){
+        playersData[selectedTeam][cat].forEach(p=>{
+            if(p.toLowerCase().includes(input) && !selectedPlayers.includes(p)){
+                let div=document.createElement("div");
+                div.innerText=p+" ("+cat+")";
+                div.onclick=function(){playerPick.value=p; suggestions.innerHTML="";};
+                suggestions.appendChild(div);
+            }
+        });
+    }
+});
+
+/* ================= SUBMIT ================= */
+function getCategory(team,player){for(let cat in playersData[team]){if(playersData[team][cat].includes(player)) return cat;} return "Unknown";}
+
+function submitPick(){
+    const name=playerPick.value.trim();
+    if(name===""||selectedPlayers.includes(name)){alert("Invalid or already selected!"); return;}
+    let category=getCategory(selectedTeam,name);
+    selectedPlayers.push(name);
+    let emoji="";
+    if(category==="Batsman") emoji="🏏";
+    else if(category==="Wicketkeeper") emoji="🧤";
+    else if(category==="Bowler") emoji="🎯";
+    else if(category==="All-Rounder") emoji="🔄";
+    let displayText=emoji+" "+name+" ("+selectedTeam+")";
+
+    if(currentPlayer===1 && round1<12){table1.rows[round1].cells[0].innerText=displayText; round1++; currentPlayer=2;}
+    else if(currentPlayer===2 && round2<12){table2.rows[round2].cells[0].innerText=displayText; round2++; currentPlayer=1;}
+
+    playerPick.value=""; playerPick.style.display="none"; submitBtn.style.display="none"; 
+    teamResult.innerText=""; suggestions.innerHTML="";
+    if(round1===12 && round2===12){turnDisplay.innerText="Draft Completed ✅";}else updateTurn();
+}
+
+/* ================= DRAG & DROP ================= */
+function enableDrag(table){
+    let dragSrcEl = null;
+    function handleDragStart(e){ dragSrcEl=this; this.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/html', this.innerHTML); }
+    function handleDragOver(e){ if(e.preventDefault) e.preventDefault(); return false; }
+    function handleDrop(e){ if(e.stopPropagation) e.stopPropagation(); if(dragSrcEl!=this){ dragSrcEl.innerHTML=this.innerHTML; this.innerHTML=e.dataTransfer.getData('text/html'); } return false; }
+    function handleDragEnd(e){ this.classList.remove('dragging'); }
+    let rows = table.querySelectorAll('tr');
+    rows.forEach(function(row){ 
+        row.addEventListener('dragstart', handleDragStart, false); 
+        row.addEventListener('dragover', handleDragOver, false); 
+        row.addEventListener('drop', handleDrop, false); 
+        row.addEventListener('dragend', handleDragEnd, false); 
+    });
+}
+</script>
+</body>
+</html>
